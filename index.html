@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ROUTE COST CALC</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&display=swap');
+
+  :root {
+    --bg: #0a0a08;
+    --panel: #111110;
+    --border: #2a2a25;
+    --accent: #e8b84b;
+    --accent2: #c44b1b;
+    --blue: #4b9de8;
+    --text: #d4d0c4;
+    --dim: #6a6760;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow-x: hidden; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 39px, #151510 39px, #151510 40px),
+      repeating-linear-gradient(90deg, transparent, transparent 39px, #151510 39px, #151510 40px);
+    padding-bottom: calc(24px + var(--safe-bottom));
+  }
+
+  /* ── STICKY BAR ── */
+  .sticky-result {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: #1a1a16;
+    border-bottom: 2px solid var(--accent);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: calc(var(--safe-top) + 8px) 16px 10px;
+    gap: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+    transform: translateY(-110%);
+    transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .sticky-result.visible { transform: translateY(0); }
+  .sticky-col { display: flex; flex-direction: column; }
+  .sticky-col.right { align-items: flex-end; }
+  .sticky-col.center { align-items: center; }
+  .sticky-label { font-size: 8px; color: var(--dim); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 2px; }
+  .sticky-val { font-family: 'Bebas Neue', sans-serif; font-size: 32px; line-height: 1; letter-spacing: 1px; }
+  .sticky-val.fuel { color: var(--accent); }
+  .sticky-val.driver { color: var(--blue); }
+  .sticky-val.total { color: #fff; font-size: 40px; }
+  .sticky-plus { font-family: 'Bebas Neue', sans-serif; font-size: 24px; color: var(--dim); }
+
+  /* ── LAYOUT ── */
+  .container { width: 100%; max-width: 680px; margin: 0 auto; padding: 14px 12px; }
+
+  /* ── HEADER ── */
+  .header {
+    border: 2px solid var(--accent); padding: 14px 18px; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 12px;
+    background: var(--panel); position: relative; overflow: hidden;
+  }
+  .header::before { content:''; position:absolute; left:0;top:0;bottom:0; width:6px; background:var(--accent); }
+  .header h1 { font-family:'Bebas Neue',sans-serif; font-size:34px; color:var(--accent); letter-spacing:4px; padding-left:10px; line-height:1; }
+  .header .sub { font-size:9px; color:var(--dim); letter-spacing:1.5px; text-transform:uppercase; line-height:1.5; }
+  .tag { margin-left:auto; font-size:9px; color:var(--accent2); border:1px solid var(--accent2); padding:3px 7px; letter-spacing:1px; white-space:nowrap; }
+
+  /* ── LIVE OUTPUT ── */
+  .output-main { background:var(--panel); border:2px solid var(--accent); margin-bottom:4px; position:relative; }
+  .output-main::after {
+    content:'LIVE'; position:absolute; top:-1px; right:14px;
+    background:var(--accent); color:var(--bg); font-size:9px; padding:2px 8px; letter-spacing:2px; font-weight:bold;
+  }
+
+  /* Total hero */
+  .result-hero { text-align:center; padding:22px 20px 14px; border-bottom:1px solid var(--border); }
+  .result-hero-label { font-size:9px; color:var(--dim); letter-spacing:3px; text-transform:uppercase; margin-bottom:4px; }
+  .result-hero-value { font-family:'Bebas Neue',sans-serif; font-size:80px; color:#fff; letter-spacing:2px; line-height:1; }
+  .result-hero-unit { font-size:10px; color:var(--dim); margin-top:4px; }
+
+  /* Cost split bar */
+  .cost-split-wrap { padding: 14px 14px 0; }
+  .cost-split-bar { height: 10px; display:flex; gap:2px; margin-bottom:8px; border-radius:0; overflow:hidden; }
+  .split-fuel { background: var(--accent); transition: width 0.3s ease; }
+  .split-driver { background: var(--blue); transition: width 0.3s ease; }
+  .cost-split-labels { display:flex; justify-content:space-between; margin-bottom:14px; }
+  .split-label { font-size:9px; color:var(--dim); letter-spacing:1px; }
+  .split-label span { font-family:'Bebas Neue',sans-serif; font-size:18px; letter-spacing:1px; display:block; }
+  .split-label.fl span { color:var(--accent); }
+  .split-label.dl span { color:var(--blue); }
+
+  /* Sub metrics row */
+  .result-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:1px; background:var(--border); }
+  .result-cell { background:var(--bg); padding:12px 8px; text-align:center; }
+  .result-label { font-size:8px; letter-spacing:1.5px; text-transform:uppercase; color:var(--dim); margin-bottom:5px; }
+  .result-value { font-family:'Bebas Neue',sans-serif; font-size:24px; color:var(--text); letter-spacing:1px; line-height:1; }
+  .result-unit { font-size:9px; color:var(--dim); margin-top:3px; }
+
+  /* ── PANELS ── */
+  .panel { background:var(--panel); border:1px solid var(--border); padding:18px 14px; margin-bottom:4px; }
+  .panel.driver-panel { border-color: var(--blue); }
+  .panel-label { font-size:9px; color:var(--dim); letter-spacing:3px; text-transform:uppercase; margin-bottom:14px; border-bottom:1px solid var(--border); padding-bottom:8px; }
+  .panel.driver-panel .panel-label { color: var(--blue); border-bottom-color: rgba(75,157,232,0.2); }
+
+  /* ── CHIPS ── */
+  .chip-group { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .chip-group.four { grid-template-columns:1fr 1fr; }
+  .chip-group.three { grid-template-columns:1fr 1fr 1fr; }
+  .chip {
+    padding:14px 10px; background:var(--bg); border:1px solid var(--border);
+    color:var(--dim); font-family:'Share Tech Mono',monospace; font-size:11px;
+    text-align:center; cursor:pointer; transition:all 0.12s; letter-spacing:0.5px;
+    line-height:1.4; -webkit-user-select:none; user-select:none;
+    min-height:60px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  }
+  .chip.active { background:var(--accent); border-color:var(--accent); color:var(--bg); }
+  .chip.active.blue { background:var(--blue); border-color:var(--blue); }
+  .chip:active { transform:scale(0.97); }
+  .chip-top { font-family:'Bebas Neue',sans-serif; font-size:18px; letter-spacing:2px; display:block; margin-bottom:2px; color:inherit; }
+
+  /* ── FIELDS ── */
+  .field { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+  .field label { font-size:9px; color:var(--dim); letter-spacing:2px; text-transform:uppercase; }
+  .field-row { display:flex; align-items:center; border:1px solid var(--border); background:var(--bg); transition:border-color 0.2s; }
+  .field-row:focus-within { border-color:var(--blue); }
+  .field-row input {
+    background:transparent; border:none; color:var(--text);
+    font-family:'Share Tech Mono',monospace; font-size:22px;
+    padding:14px; width:100%; outline:none; min-height:54px;
+  }
+  .unit { padding:0 14px; color:var(--dim); font-size:11px; white-space:nowrap; border-left:1px solid var(--border); }
+
+  /* ── SLIDERS ── */
+  .slider-section { margin-bottom:22px; }
+  .slider-section:last-child { margin-bottom:0; }
+  .slider-header { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:12px; }
+  .slider-header label { font-size:9px; color:var(--dim); letter-spacing:2px; text-transform:uppercase; }
+  .slider-big { font-family:'Bebas Neue',sans-serif; font-size:36px; color:var(--accent); letter-spacing:2px; line-height:1; }
+  .slider-big.blue { color:var(--blue); }
+  .slider-big-unit { font-size:11px; color:var(--dim); margin-left:4px; }
+
+  input[type="range"] {
+    -webkit-appearance:none; width:100%; height:6px;
+    background:var(--border); outline:none; cursor:pointer;
+  }
+  input[type="range"].blue::-webkit-slider-thumb { background:var(--blue); box-shadow:0 0 0 1px var(--blue); }
+  input[type="range"].blue::-moz-range-thumb { background:var(--blue); }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:32px; height:32px;
+    background:var(--accent); cursor:pointer; border:3px solid var(--bg); box-shadow:0 0 0 1px var(--accent);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width:32px; height:32px; background:var(--accent); cursor:pointer; border:3px solid var(--bg); border-radius:0;
+  }
+  .slider-ends { display:flex; justify-content:space-between; font-size:9px; color:var(--dim); margin-top:5px; letter-spacing:1px; }
+
+  /* ── TOGGLE ── */
+  .toggle-row { display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-top:1px solid var(--border); margin-top:14px; }
+  .toggle-label { font-size:10px; color:var(--dim); letter-spacing:1.5px; text-transform:uppercase; }
+  .toggle-sub { font-size:9px; color:var(--dim); margin-top:2px; }
+  .toggle { position:relative; width:52px; height:28px; flex-shrink:0; }
+  .toggle input { opacity:0; width:0; height:0; }
+  .toggle-slider { position:absolute; inset:0; background:var(--border); cursor:pointer; transition:0.2s; }
+  .toggle-slider::before {
+    content:''; position:absolute; height:20px; width:20px;
+    left:4px; bottom:4px; background:var(--dim); transition:0.2s;
+  }
+  .toggle input:checked + .toggle-slider { background:var(--blue); }
+  .toggle input:checked + .toggle-slider::before { transform:translateX(24px); background:#fff; }
+
+  /* ── BREAKDOWN ── */
+  .breakdown {
+    background:var(--bg); border:1px solid var(--border);
+    padding:14px 16px; margin-bottom:4px;
+    display:grid; grid-template-columns:1fr 1fr; gap:10px 16px;
+  }
+  .breakdown-item { font-size:11px; color:var(--dim); }
+  .breakdown-item span { color:var(--text); }
+  .breakdown-item span.fuel-color { color:var(--accent); }
+  .breakdown-item span.driver-color { color:var(--blue); }
+
+  /* ── WARNING ── */
+  .warning {
+    background:rgba(196,75,27,0.12); border:1px solid var(--accent2);
+    padding:12px 16px; font-size:11px; color:var(--accent2); letter-spacing:1px;
+    display:none; margin-bottom:4px; line-height:1.6;
+  }
+
+  /* ── FOOTER ── */
+  .footer { display:flex; justify-content:space-between; padding:10px 0 4px; font-size:9px; color:var(--dim); letter-spacing:1px; flex-wrap:wrap; gap:4px; }
+
+  /* ── GAP ── */
+  .gap { height:4px; }
+
+  /* ── DESKTOP ── */
+  @media (min-width:600px) {
+    .container { padding:20px; }
+    .chip-group.four { grid-template-columns:repeat(4,1fr); }
+    .chip-group.three { grid-template-columns:repeat(3,1fr); }
+    .result-hero-value { font-size:96px; }
+    .sticky-val.total { font-size:48px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- STICKY BAR -->
+<div class="sticky-result" id="stickyBar">
+  <div class="sticky-col">
+    <div class="sticky-label">Fuel</div>
+    <div class="sticky-val fuel" id="stickyFuel">$—</div>
+  </div>
+  <div class="sticky-col center">
+    <div class="sticky-label">Total / Day</div>
+    <div class="sticky-val total" id="stickyTotal">$—</div>
+  </div>
+  <div class="sticky-col right">
+    <div class="sticky-label">Driver</div>
+    <div class="sticky-val driver" id="stickyDriver">$—</div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- HEADER -->
+  <div class="header">
+    <h1>ROUTE COST</h1>
+    <div class="sub">Box Truck<br>Daily Total</div>
+    <div class="tag">v3.0</div>
+  </div>
+
+  <!-- LIVE OUTPUT -->
+  <div class="output-main" id="outputAnchor">
+    <div class="result-hero">
+      <div class="result-hero-label">Total Daily Operating Cost</div>
+      <div class="result-hero-value" id="outTotal">$—</div>
+      <div class="result-hero-unit">FUEL + DRIVER / DAY</div>
+    </div>
+
+    <div class="cost-split-wrap">
+      <div class="cost-split-bar">
+        <div class="split-fuel" id="splitFuelBar" style="width:50%"></div>
+        <div class="split-driver" id="splitDriverBar" style="width:50%"></div>
+      </div>
+      <div class="cost-split-labels">
+        <div class="split-label fl">
+          <span id="outFuelCost">$—</span>
+          FUEL COST
+        </div>
+        <div class="split-label dl" style="text-align:right">
+          <span id="outDriverCost">$—</span>
+          DRIVER COST
+        </div>
+      </div>
+    </div>
+
+    <div class="result-row">
+      <div class="result-cell">
+        <div class="result-label">Gallons</div>
+        <div class="result-value" id="outGallons">—</div>
+        <div class="result-unit">total</div>
+      </div>
+      <div class="result-cell">
+        <div class="result-label">Cost/Mile</div>
+        <div class="result-value" id="outPerMile">—</div>
+        <div class="result-unit">all-in</div>
+      </div>
+      <div class="result-cell">
+        <div class="result-label">Cost/Hour</div>
+        <div class="result-value" id="outPerHour">—</div>
+        <div class="result-unit">all-in</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="gap"></div>
+
+  <!-- TRUCK SIZE -->
+  <div class="panel">
+    <div class="panel-label">// Truck Size</div>
+    <div class="chip-group four" id="truckChips">
+      <div class="chip" data-val="9" onclick="setChip('truck',this)"><span class="chip-top">10–12 ft</span>Small · 9 mpg</div>
+      <div class="chip active" data-val="8" onclick="setChip('truck',this)"><span class="chip-top">16–20 ft</span>Medium · 8 mpg</div>
+      <div class="chip" data-val="7" onclick="setChip('truck',this)"><span class="chip-top">22–26 ft</span>Large · 7 mpg</div>
+      <div class="chip" data-val="6" onclick="setChip('truck',this)"><span class="chip-top">26+ ft</span>XL · 6 mpg</div>
+    </div>
+  </div>
+
+  <!-- FUEL TYPE -->
+  <div class="panel">
+    <div class="panel-label">// Fuel Type</div>
+    <div class="chip-group three" id="fuelChips">
+      <div class="chip active" data-val="3.65" onclick="setChip('fuel',this)"><span class="chip-top">DIESEL</span>$3.65/gal</div>
+      <div class="chip" data-val="3.45" onclick="setChip('fuel',this)"><span class="chip-top">GAS</span>$3.45/gal</div>
+      <div class="chip" data-val="custom" onclick="setChip('fuel',this)"><span class="chip-top">CUSTOM</span>set price</div>
+    </div>
+    <div id="customPriceWrap" style="display:none">
+      <div class="field">
+        <label>Fuel Price</label>
+        <div class="field-row">
+          <input type="number" id="customPrice" value="3.65" step="0.01" min="1" max="15" inputmode="decimal" oninput="calc()">
+          <span class="unit">$/GAL</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ROUTE SLIDERS -->
+  <div class="panel">
+    <div class="panel-label">// Route Parameters</div>
+
+    <div class="slider-section">
+      <div class="slider-header">
+        <label>Miles Driven</label>
+        <div><span class="slider-big" id="milesDisplay">120</span><span class="slider-big-unit">mi</span></div>
+      </div>
+      <input type="range" id="milesSlider" min="10" max="500" value="120" step="5" oninput="syncMiles(this.value)">
+      <div class="slider-ends"><span>10 mi</span><span>500 mi</span></div>
+    </div>
+
+    <div class="slider-section">
+      <div class="slider-header">
+        <label>Shift Duration</label>
+        <div><span class="slider-big" id="hoursDisplay">10</span><span class="slider-big-unit">hrs</span></div>
+      </div>
+      <input type="range" id="hoursSlider" min="1" max="24" value="10" step="0.5" oninput="syncHours(this.value)">
+      <div class="slider-ends"><span>1 hr</span><span>24 hrs</span></div>
+    </div>
+
+    <div class="slider-section">
+      <div class="slider-header">
+        <label>Idle Time</label>
+        <div><span class="slider-big" id="idleDisplay">1.0</span><span class="slider-big-unit">hrs idle</span></div>
+      </div>
+      <input type="range" id="idleSlider" min="0" max="5" value="1" step="0.25" oninput="syncIdle(this.value)">
+      <div class="slider-ends"><span>0</span><span>5 hrs (0.8 gal/hr)</span></div>
+    </div>
+  </div>
+
+  <!-- LOAD FACTOR -->
+  <div class="panel">
+    <div class="panel-label">// Load Factor</div>
+    <div class="chip-group four" id="loadChips">
+      <div class="chip" data-val="1.0" onclick="setChip('load',this)"><span class="chip-top">×1.0</span>Empty</div>
+      <div class="chip active" data-val="1.1" onclick="setChip('load',this)"><span class="chip-top">×1.1</span>Partial</div>
+      <div class="chip" data-val="1.2" onclick="setChip('load',this)"><span class="chip-top">×1.2</span>Heavy</div>
+      <div class="chip" data-val="1.3" onclick="setChip('load',this)"><span class="chip-top">×1.3</span>GVW</div>
+    </div>
+  </div>
+
+  <div class="gap"></div>
+
+  <!-- DRIVER COST -->
+  <div class="panel driver-panel">
+    <div class="panel-label">// Driver Cost</div>
+
+    <!-- Pay type chips -->
+    <div class="chip-group three" id="payChips">
+      <div class="chip active blue" data-val="hourly" onclick="setPayType('hourly',this)"><span class="chip-top">HOURLY</span>avg $22/hr</div>
+      <div class="chip blue" data-val="permile" onclick="setPayType('permile',this)"><span class="chip-top">PER MILE</span>avg $0.55/mi</div>
+      <div class="chip blue" data-val="flat" onclick="setPayType('flat',this)"><span class="chip-top">FLAT DAY</span>set amount</div>
+    </div>
+
+    <!-- Hourly slider -->
+    <div id="hourlyWrap">
+      <div class="slider-section" style="margin-top:16px;margin-bottom:0">
+        <div class="slider-header">
+          <label>Hourly Wage</label>
+          <div><span class="slider-big blue" id="wageDisplay">22</span><span class="slider-big-unit">/hr</span></div>
+        </div>
+        <input type="range" class="blue" id="wageSlider" min="12" max="60" value="22" step="1" oninput="syncWage(this.value)">
+        <div class="slider-ends"><span>$12 min wage</span><span>$60 skilled</span></div>
+      </div>
+    </div>
+
+    <!-- Per mile slider -->
+    <div id="permileWrap" style="display:none">
+      <div class="slider-section" style="margin-top:16px;margin-bottom:0">
+        <div class="slider-header">
+          <label>Rate Per Mile</label>
+          <div><span class="slider-big blue" id="cpmDisplay">0.55</span><span class="slider-big-unit">¢/mi</span></div>
+        </div>
+        <input type="range" class="blue" id="cpmSlider" min="0.30" max="1.50" value="0.55" step="0.01" oninput="syncCpm(this.value)">
+        <div class="slider-ends"><span>$0.30/mi</span><span>$1.50/mi</span></div>
+      </div>
+    </div>
+
+    <!-- Flat day -->
+    <div id="flatWrap" style="display:none">
+      <div class="field">
+        <label>Flat Day Rate</label>
+        <div class="field-row">
+          <input type="number" id="flatRate" value="220" step="5" min="50" max="1000" inputmode="numeric" oninput="calc()">
+          <span class="unit">$/DAY</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Benefits toggle -->
+    <div class="toggle-row">
+      <div>
+        <div class="toggle-label">Add Benefits / Burden</div>
+        <div class="toggle-sub">+25% for taxes, insurance, benefits</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="benefitsToggle" onchange="calc()">
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+  </div>
+
+  <!-- BREAKDOWN -->
+  <div class="breakdown">
+    <div class="breakdown-item">Fuel gal: <span id="bkGal" class="fuel-color">—</span></div>
+    <div class="breakdown-item">Driver base: <span id="bkDriverBase" class="driver-color">—</span></div>
+    <div class="breakdown-item">Benefits: <span id="bkBenefits">—</span></div>
+    <div class="breakdown-item">Fuel %: <span id="bkFuelPct">—</span></div>
+    <div class="breakdown-item">Monthly: <span id="bkMonth">—</span></div>
+    <div class="breakdown-item">Annual: <span id="bkYear">—</span></div>
+  </div>
+
+  <div class="warning" id="warningMsg">⚠ HIGH DAILY COST — total exceeds $300/day. Review route efficiency or driver rate.</div>
+
+  <div class="footer">
+    <span>// UNLESS SYSTEMS</span>
+    <span>US avg rates · Mar 2026</span>
+  </div>
+
+</div>
+
+<script>
+  // State
+  let truckMpg = 8, fuelPrice = 3.65, loadFactor = 1.1;
+  let customFuelActive = false;
+  let payType = 'hourly'; // hourly | permile | flat
+
+  // Chip handler
+  function setChip(group, el) {
+    const ids = { truck:'truckChips', fuel:'fuelChips', load:'loadChips' };
+    document.querySelectorAll('#' + ids[group] + ' .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    const val = el.dataset.val;
+    if (group === 'truck') truckMpg = parseFloat(val);
+    if (group === 'load') loadFactor = parseFloat(val);
+    if (group === 'fuel') {
+      customFuelActive = val === 'custom';
+      document.getElementById('customPriceWrap').style.display = customFuelActive ? 'block' : 'none';
+      if (!customFuelActive) fuelPrice = parseFloat(val);
+    }
+    calc();
+  }
+
+  function setPayType(type, el) {
+    document.querySelectorAll('#payChips .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    payType = type;
+    document.getElementById('hourlyWrap').style.display  = type === 'hourly'  ? 'block' : 'none';
+    document.getElementById('permileWrap').style.display = type === 'permile' ? 'block' : 'none';
+    document.getElementById('flatWrap').style.display    = type === 'flat'    ? 'block' : 'none';
+    calc();
+  }
+
+  // Sync functions
+  function syncMiles(v) { document.getElementById('milesDisplay').textContent = v; calc(); }
+  function syncHours(v) {
+    const f = parseFloat(v);
+    document.getElementById('hoursDisplay').textContent = f % 1 === 0 ? f : f.toFixed(1);
+    calc();
+  }
+  function syncIdle(v)  { document.getElementById('idleDisplay').textContent = parseFloat(v).toFixed(1); calc(); }
+  function syncWage(v)  { document.getElementById('wageDisplay').textContent = v; calc(); }
+  function syncCpm(v)   { document.getElementById('cpmDisplay').textContent = parseFloat(v).toFixed(2); calc(); }
+
+  function calc() {
+    if (customFuelActive) fuelPrice = parseFloat(document.getElementById('customPrice').value) || 3.65;
+
+    const miles = parseFloat(document.getElementById('milesSlider').value);
+    const hours = parseFloat(document.getElementById('hoursSlider').value);
+    const idle  = parseFloat(document.getElementById('idleSlider').value);
+
+    // Fuel
+    const driveGal  = (miles / truckMpg) * loadFactor;
+    const idleGal   = idle * 0.8;
+    const totalGal  = driveGal + idleGal;
+    const fuelCost  = totalGal * fuelPrice;
+
+    // Driver base
+    let driverBase = 0;
+    if (payType === 'hourly') {
+      const wage = parseFloat(document.getElementById('wageSlider').value);
+      driverBase = wage * hours;
+    } else if (payType === 'permile') {
+      const cpm = parseFloat(document.getElementById('cpmSlider').value);
+      driverBase = cpm * miles;
+    } else {
+      driverBase = parseFloat(document.getElementById('flatRate').value) || 220;
+    }
+
+    // Benefits burden
+    const burdenOn  = document.getElementById('benefitsToggle').checked;
+    const driverCost = burdenOn ? driverBase * 1.25 : driverBase;
+    const benefitAmt = driverCost - driverBase;
+
+    // Totals
+    const totalCost  = fuelCost + driverCost;
+    const perMile    = totalCost / miles;
+    const perHour    = totalCost / hours;
+    const fuelPct    = (fuelCost / totalCost * 100);
+    const driverPct  = 100 - fuelPct;
+
+    // Update outputs
+    document.getElementById('outTotal').textContent      = '$' + totalCost.toFixed(0);
+    document.getElementById('outFuelCost').textContent   = '$' + fuelCost.toFixed(0);
+    document.getElementById('outDriverCost').textContent = '$' + driverCost.toFixed(0);
+    document.getElementById('outGallons').textContent    = totalGal.toFixed(1);
+    document.getElementById('outPerMile').textContent    = '$' + perMile.toFixed(2);
+    document.getElementById('outPerHour').textContent    = '$' + perHour.toFixed(0);
+
+    // Split bar
+    document.getElementById('splitFuelBar').style.width   = fuelPct.toFixed(1) + '%';
+    document.getElementById('splitDriverBar').style.width = driverPct.toFixed(1) + '%';
+
+    // Sticky
+    document.getElementById('stickyFuel').textContent   = '$' + fuelCost.toFixed(0);
+    document.getElementById('stickyDriver').textContent = '$' + driverCost.toFixed(0);
+    document.getElementById('stickyTotal').textContent  = '$' + totalCost.toFixed(0);
+
+    // Breakdown
+    document.getElementById('bkGal').textContent        = totalGal.toFixed(1) + ' gal';
+    document.getElementById('bkDriverBase').textContent = '$' + driverBase.toFixed(0);
+    document.getElementById('bkBenefits').textContent   = burdenOn ? '+$' + benefitAmt.toFixed(0) : 'off';
+    document.getElementById('bkFuelPct').textContent    = fuelPct.toFixed(0) + '%';
+    document.getElementById('bkMonth').textContent      = '$' + (totalCost * 22).toLocaleString(undefined, {maximumFractionDigits:0});
+    document.getElementById('bkYear').textContent       = '$' + (totalCost * 260).toLocaleString(undefined, {maximumFractionDigits:0});
+
+    document.getElementById('warningMsg').style.display = totalCost > 300 ? 'block' : 'none';
+  }
+
+  // Sticky observer
+  const observer = new IntersectionObserver(([e]) => {
+    document.getElementById('stickyBar').classList.toggle('visible', !e.isIntersecting);
+  }, { rootMargin:'-10px 0px 0px 0px' });
+  observer.observe(document.getElementById('outputAnchor'));
+
+  calc();
+</script>
+</body>
+</html>
